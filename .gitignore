@@ -6,6 +6,7 @@
 # Android
 android/build/
 android/app/build/
+android/app/release/
 android/app/src/main/jniLibs/
 android/app/google-services.json
 android/.gradle/
