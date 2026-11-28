@@ -1,35 +1,24 @@
-# Gitignore for DeviceLink (Android & Windows)
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.log
 
-# Android App
-android_app/build/
-android_app/app/build/
-android_app/app/google-services.json
-android_app/.gradle/
-android_app/.idea/
-android_app/local.properties
-android_app/**/*.iml
-android_app/.cxx/
-android_app/.kotlin/
+# Android
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+android/app/google-services.json
+android/.gradle/
+android/.idea/
+android/local.properties
+android/**/*.iml
+android/.cxx/
+android/.kotlin/
 *.hprof
+*.jks
+*.keystore
 
-rust_rewrite
-
-# Windows Agent
-**/__pycache__/
-**/*.pyc
-windows_agent/.venv/
-windows_agent/venv/
-windows_agent/env/
-windows_agent/.env
-windows_agent/*.key
-windows_agent/build/
-windows_agent/dist/
-windows_agent/*.log
-windows_agent/*.old
-windows_agent/devlinkupdate.exe
-windows_agent/test.py
-
-
-# General OS Files
+# General OS / IDE Files
 .DS_Store
 Thumbs.db
+.idea/
