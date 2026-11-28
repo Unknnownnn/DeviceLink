@@ -17,7 +17,7 @@ pub const NONCE_LEN: usize = 12;
 pub const FIREBASE_DB_URL: &str =
     "https://devicelink-d4665-default-rtdb.asia-southeast1.firebasedatabase.app";
 pub const GITHUB_REPO: &str = "Unknnownnn/DeviceLink";
-pub const VERSION: &str = "1.6.4";
+pub const VERSION: &str = "2.0.0";
 
 /// `%USERPROFILE%\.devicelink` (or the platform equivalent).
 pub fn data_dir() -> PathBuf {

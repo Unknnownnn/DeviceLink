@@ -159,3 +159,17 @@ pub fn cleanup_old() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_comparison_handles_v_prefix() {
+        assert!(is_newer("1.6.4", "v2.0.0"));
+        assert!(is_newer("2.0.0", "v2.0.1"));
+        assert!(is_newer("2.0.0", "2.1.0"));
+        assert!(!is_newer("2.0.0", "v2.0.0"));
+        assert!(!is_newer("2.0.0", "v1.6.4"));
+    }
+}

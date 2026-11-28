@@ -54,8 +54,8 @@ jobs:
             fi
             VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
           else
-            VERSION_NAME="1.6.4"
-            VERSION_CODE="3"
+            VERSION_NAME="2.0.0"
+            VERSION_CODE="2000000"
           fi
           echo "ANDROID_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "ANDROID_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"

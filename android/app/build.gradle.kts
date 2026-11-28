@@ -20,8 +20,8 @@ android {
         applicationId = "com.nexuslink.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.environmentVariable("ANDROID_VERSION_CODE").orElse("3").get().toInt()
-        versionName = providers.environmentVariable("ANDROID_VERSION_NAME").orElse("1.6.4").get()
+        versionCode = providers.environmentVariable("ANDROID_VERSION_CODE").orElse("2000000").get().toInt()
+        versionName = providers.environmentVariable("ANDROID_VERSION_NAME").orElse("2.0.0").get()
     }
 
     signingConfigs {

@@ -57,12 +57,16 @@ import com.nexuslink.app.ui.theme.Emerald400
 import com.nexuslink.app.ui.theme.Slate400
 import com.nexuslink.app.ui.theme.Slate700
 import com.nexuslink.app.ui.theme.Slate800
+import com.nexuslink.app.BuildConfig
 import com.nexuslink.app.ui.theme.Slate900
+import com.nexuslink.app.updater.UpdaterState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     snapshot: UiSnapshot,
+    updaterState: UpdaterState,
+    onCheckUpdates: () -> Unit,
     onUpdateSettings: (AndroidSettings) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -230,6 +234,37 @@ fun SettingsScreen(
                     }
                     PermissionRow("Notification Listener Access", notifListenerGranted) {
                         context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                    }
+                }
+            }
+
+            // App & Updates
+            item {
+                SettingsCard("App & Updates") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("DeviceLink v${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Medium)
+                            val statusText = when (updaterState) {
+                                UpdaterState.Checking -> "Checking for updates..."
+                                UpdaterState.UpToDate -> "You are up to date"
+                                is UpdaterState.UpdateAvailable -> "Update ${updaterState.latestVersion} available"
+                                is UpdaterState.Downloading -> "Downloading ${(updaterState.progress * 100).toInt()}%"
+                                UpdaterState.ReadyToInstall -> "Ready to install"
+                                is UpdaterState.Error -> updaterState.message
+                                UpdaterState.Idle -> "GitHub Releases auto-updater"
+                            }
+                            Text(statusText, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(
+                            onClick = onCheckUpdates,
+                            enabled = updaterState !is UpdaterState.Checking && updaterState !is UpdaterState.Downloading,
+                        ) {
+                            Text("Check")
+                        }
                     }
                 }
             }

@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "devicelink-android"
-version = "1.6.4"
+version = "2.0.0"
 dependencies = [
  "android_logger",
  "base64 0.22.1",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "devicelink-core"
-version = "1.6.4"
+version = "2.0.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -718,7 +718,7 @@ dependencies = [
 
 [[package]]
 name = "devicelink-windows"
-version = "1.6.4"
+version = "2.0.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
