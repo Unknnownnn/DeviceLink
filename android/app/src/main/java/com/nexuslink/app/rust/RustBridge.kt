@@ -254,6 +254,21 @@ object RustBridge {
         AndroidPlatformHandler.handlePcRequest(msgType, payloadJson)
     }
 
+    @JvmStatic
+    fun onDesktopStatus(id: String, status: String, message: String) {
+        RemoteDesktop.onStatus(id, status, message)
+    }
+
+    @JvmStatic
+    fun onDesktopDisplays(json: String) {
+        RemoteDesktop.onDisplays(json)
+    }
+
+    @JvmStatic
+    fun onDesktopFrame(id: String, sequence: Long, jpeg: ByteArray?, display: Int) {
+        RemoteDesktop.onFrame(id, sequence, jpeg, display)
+    }
+
     // ── External Rust JNI symbols ───────────────────────────────────────────
 
     @JvmStatic external fun nativeInit(filesDir: String, deviceName: String)

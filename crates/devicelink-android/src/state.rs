@@ -159,6 +159,19 @@ pub trait PlatformBridge: Send + Sync {
 
     /// Trigger Android OS queries/actions for PC requests.
     fn on_pc_request(&self, msg_type: &str, payload: Value);
+
+    fn on_desktop_status(&self, _id: &str, _status: &str, _message: &str) {}
+
+    fn on_desktop_frame(
+        &self,
+        _id: &str,
+        _sequence: i64,
+        _jpeg: Option<&[u8]>,
+        _display: i32,
+    ) {
+    }
+
+    fn on_desktop_displays(&self, _json: &str) {}
 }
 
 /// No-op bridge used in unit tests and headless runs.

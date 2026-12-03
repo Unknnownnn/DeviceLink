@@ -30,6 +30,18 @@ impl MsgType {
     pub const DELETE_GALLERY_ITEM: &'static str = "delete_gallery_item";
     pub const DELETE_GALLERY_RESPONSE: &'static str = "delete_gallery_response";
 
+    // Windows remote desktop (direct WebSocket only)
+    pub const DESKTOP_START: &'static str = "desktop_start";
+    pub const DESKTOP_STOP: &'static str = "desktop_stop";
+    pub const DESKTOP_STATUS: &'static str = "desktop_status";
+    pub const DESKTOP_DISPLAYS_REQUEST: &'static str = "desktop_displays_request";
+    pub const DESKTOP_DISPLAYS: &'static str = "desktop_displays";
+    pub const DESKTOP_SELECT_DISPLAY: &'static str = "desktop_select_display";
+    pub const DESKTOP_FRAME_REQUEST: &'static str = "desktop_frame_request";
+    /// Echoes the request sequence with either a JPEG or `retry: true`.
+    pub const DESKTOP_FRAME: &'static str = "desktop_frame";
+    pub const DESKTOP_INPUT: &'static str = "desktop_input";
+
     // AI agent, consent, deck & power
     pub const NLP_COMMAND: &'static str = "nlp_command";
     pub const NLP_RESPONSE: &'static str = "nlp_response";

@@ -305,6 +305,7 @@ fn spawn_command_loop(hub: Arc<Hub>, rx: Receiver<Command>, handle: tokio::runti
                         });
                     }
                     Command::Shutdown => {
+                        hub.remote_desktop.stop();
                         log::info!("[Boot] Shutdown requested");
                         std::process::exit(0);
                     }

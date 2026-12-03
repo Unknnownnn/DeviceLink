@@ -3,7 +3,9 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use devicelink_core::crypto::{verify_transcript, Handshake, SessionCipher};
@@ -11,6 +13,7 @@ use devicelink_core::paths::{b64url_decode, b64url_encode, WS_PORT};
 use devicelink_core::{MsgType, NexusMessage};
 
 use crate::server::dispatch;
+use crate::server::remote_desktop::{DesktopFrame, DesktopPeer};
 use crate::state::Hub;
 
 pub async fn run(hub: Arc<Hub>) {
@@ -23,6 +26,9 @@ pub async fn run(hub: Arc<Hub>) {
         }
     };
     log::info!("[Server] WebSocket listening on 0.0.0.0:{}", WS_PORT);
+
+    let expiry_hub = hub.clone();
+    tokio::spawn(async move { expiry_hub.remote_desktop.expire_sessions().await });
 
     loop {
         match listener.accept().await {
@@ -125,12 +131,29 @@ async fn handle_connection(
     let writer_cipher = cipher.clone();
 
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    // One frame can wait for the writer while the next capture completes.
+    let (desktop_frames, mut frame_rx) = mpsc::channel::<DesktopFrame>(2);
     let peer_id = hub.new_peer_id();
+    let fingerprint = hex::encode(Sha256::digest(b64url_decode(&client_ed25519)?));
+    let mut desktop_peer = DesktopPeer::new(peer_id, fingerprint, device_name.clone());
     hub.set_device_name(&device_name);
-    hub.add_peer(peer_id, addr.clone(), tx);
+    hub.add_peer(peer_id, addr.clone(), tx.clone());
 
-    let writer = tokio::spawn(async move {
-        while let Some(plaintext) = rx.recv().await {
+    let writer_hub = hub.clone();
+    let mut writer = tokio::spawn(async move {
+        loop {
+            let plaintext = tokio::select! {
+                message = rx.recv() => match message {
+                    Some(message) => message,
+                    None => break,
+                },
+                Some(frame) = frame_rx.recv() => {
+                    if !writer_hub.remote_desktop.is_sharing(frame.session) {
+                        continue;
+                    }
+                    frame.plaintext
+                }
+            };
             let frame = writer_cipher.encrypt(&plaintext);
             if sink.send(Message::Binary(frame.into())).await.is_err() {
                 break;
@@ -144,14 +167,40 @@ async fn handle_connection(
     dispatch::send_shortcuts(&hub).await;
 
     loop {
-        match tokio::time::timeout(Duration::from_secs(25), read.next()).await {
+        let incoming = tokio::select! {
+            _ = &mut writer => break,
+            incoming = tokio::time::timeout(Duration::from_secs(25), read.next()) => incoming,
+        };
+        match incoming {
             Ok(Some(Ok(frame))) => match frame {
                 Message::Binary(data) => {
                     if let Ok(plaintext) = cipher.decrypt(&data) {
                         if let Ok(msg) = NexusMessage::from_bytes(&plaintext) {
-                            log::debug!("[WS] <- {} [{}]", msg.msg_type, msg.id);
-                            dispatch::handle(&hub, &msg, crate::state::Source::Ws, Some(peer_id))
-                                .await;
+                            match msg.msg_type.as_str() {
+                                MsgType::DESKTOP_START
+                                | MsgType::DESKTOP_STOP
+                                | MsgType::DESKTOP_DISPLAYS_REQUEST
+                                | MsgType::DESKTOP_SELECT_DISPLAY
+                                | MsgType::DESKTOP_FRAME_REQUEST
+                                | MsgType::DESKTOP_INPUT => {
+                                    hub.remote_desktop.handle(
+                                        &mut desktop_peer,
+                                        &msg,
+                                        &tx,
+                                        &desktop_frames,
+                                    );
+                                }
+                                _ => {
+                                    log::debug!("[WS] <- {} [{}]", msg.msg_type, msg.id);
+                                    dispatch::handle(
+                                        &hub,
+                                        &msg,
+                                        crate::state::Source::Ws,
+                                        Some(peer_id),
+                                    )
+                                    .await;
+                                }
+                            }
                         }
                     }
                 }

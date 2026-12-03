@@ -89,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexuslink.app.RemoteDesktopActivity
 import com.nexuslink.app.rust.ConnectionState
 import com.nexuslink.app.rust.ConsentRequest
 import com.nexuslink.app.rust.DesktopApp
@@ -227,6 +228,15 @@ fun ConnectionScreen(
                             Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Send File", maxLines = 1)
+                        }
+                    }
+                    if (connected?.transport == TransportKind.LAN) {
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { context.startActivity(Intent(context, RemoteDesktopActivity::class.java)) },
+                            border = BorderStroke(1.dp, Slate700),
+                        ) {
+                            Text("Remote Desktop")
                         }
                     }
                 }

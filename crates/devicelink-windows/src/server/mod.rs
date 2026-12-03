@@ -6,6 +6,7 @@ pub mod firebase;
 pub mod mdns;
 pub mod power;
 pub mod qr;
+pub mod remote_desktop;
 pub mod udp;
 pub mod updater;
 pub mod ws;

@@ -91,6 +91,44 @@ impl PlatformBridge for JniBridge {
             &[msg_type, &json],
         );
     }
+
+    fn on_desktop_status(&self, id: &str, status: &str, message: &str) {
+        self.call_void_str(
+            "onDesktopStatus",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[id, status, message],
+        );
+    }
+
+    fn on_desktop_displays(&self, json: &str) {
+        self.call_void_str("onDesktopDisplays", "(Ljava/lang/String;)V", &[json]);
+    }
+
+    fn on_desktop_frame(&self, id: &str, sequence: i64, jpeg: Option<&[u8]>, display: i32) {
+        let Ok(mut env) = self.vm.attach_current_thread() else {
+            return;
+        };
+        let cls: &JClass = self.callback_cls.as_obj().into();
+        let _: jni::errors::Result<()> = env.with_local_frame(4, |env| {
+            let id = env.new_string(id)?;
+            let bytes = match jpeg {
+                Some(jpeg) => JObject::from(env.byte_array_from_slice(jpeg)?),
+                None => JObject::null(),
+            };
+            env.call_static_method(
+                cls,
+                "onDesktopFrame",
+                "(Ljava/lang/String;J[BI)V",
+                &[
+                    JValue::Object(id.as_ref()),
+                    JValue::Long(sequence),
+                    JValue::Object(&bytes),
+                    JValue::Int(display),
+                ],
+            )?;
+            Ok(())
+        });
+    }
 }
 
 #[cfg(target_os = "android")]

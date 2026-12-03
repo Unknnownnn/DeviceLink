@@ -142,6 +142,14 @@ pub fn show_settings(app: &mut App, ctx: &egui::Context) {
                             );
                             ui.add_space(6.0);
 
+                            #[cfg(windows)]
+                            {
+                                ui.separator();
+                                ui.collapsing("Trusted phones", |ui| {
+                                    super::remote_desktop::show_trusted_devices(app, ui);
+                                });
+                            }
+
                             ui.separator();
                             ui.label(RichText::new("App Updates:").size(12.0).strong().color(TEXT));
                             ui.label(

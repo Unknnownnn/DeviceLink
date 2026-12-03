@@ -322,13 +322,19 @@ impl AndroidEngine {
 
             // Stage 1: LAN WebSocket
             if !host.is_empty() && port > 0 {
+                let weak_lan = Arc::downgrade(&eng);
+                let on_lan_msg: MsgCallback = Arc::new(move |msg| {
+                    if let Some(e) = weak_lan.upgrade() {
+                        e.handle_lan_message(msg);
+                    }
+                });
                 match ws::connect(
                     host.clone(),
                     port,
                     fingerprint.clone(),
                     eng.device_name.clone(),
                     eng.identity.clone(),
-                    on_msg.clone(),
+                    on_lan_msg,
                     on_disconnect.clone(),
                 )
                 .await
@@ -522,7 +528,20 @@ impl AndroidEngine {
     pub fn send_message(&self, msg_type: &str, payload: Value) {
         let msg = NexusMessage::with_payload(msg_type, payload);
         let bytes = msg.to_bytes();
-        if let Some(t) = &self.inner.lock().active_transport {
+        let inner = self.inner.lock();
+        if matches!(
+            msg_type,
+            MsgType::DESKTOP_START
+                | MsgType::DESKTOP_STOP
+                | MsgType::DESKTOP_DISPLAYS_REQUEST
+                | MsgType::DESKTOP_SELECT_DISPLAY
+                | MsgType::DESKTOP_FRAME_REQUEST
+                | MsgType::DESKTOP_INPUT
+        ) && inner.transport_kind != TransportKind::Lan
+        {
+            return;
+        }
+        if let Some(t) = &inner.active_transport {
             let _ = t.tx.send(bytes);
         }
     }
@@ -646,6 +665,50 @@ impl AndroidEngine {
             }
             eng.send_message(MsgType::FILE_TRANSFER_COMPLETE, json!({ "file_id": file_id }));
         });
+    }
+
+    fn handle_lan_message(&self, msg: NexusMessage) {
+        if !matches!(
+            msg.msg_type.as_str(),
+            MsgType::DESKTOP_STATUS | MsgType::DESKTOP_FRAME | MsgType::DESKTOP_DISPLAYS
+        ) {
+            self.handle_incoming_message(msg);
+            return;
+        }
+        if self.inner.lock().transport_kind != TransportKind::Lan {
+            return;
+        }
+        if msg.msg_type == MsgType::DESKTOP_DISPLAYS {
+            self.bridge.on_desktop_displays(&msg.payload.to_string());
+            return;
+        }
+        let Some(id) = msg.payload_str("session_id").filter(|id| id.len() == 36) else {
+            return;
+        };
+        if msg.msg_type == MsgType::DESKTOP_STATUS {
+            self.bridge.on_desktop_status(
+                id,
+                msg.payload_str("status").unwrap_or_default(),
+                msg.payload_str("message").unwrap_or_default(),
+            );
+        } else if let Some(sequence) = msg.payload.get("sequence").and_then(Value::as_i64) {
+            let display = msg
+                .payload
+                .get("display")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .clamp(0, i32::MAX as i64) as i32;
+            if msg.payload_bool("retry") == Some(true) {
+                self.bridge.on_desktop_frame(id, sequence, None, display);
+            } else if let Some(encoded) = msg
+                .payload_str("jpeg")
+                .filter(|s| s.len() <= 2 * 1024 * 1024)
+            {
+                if let Ok(jpeg) = b64_std_decode(encoded) {
+                    self.bridge.on_desktop_frame(id, sequence, Some(&jpeg), display);
+                }
+            }
+        }
     }
 
     pub fn handle_incoming_message(&self, msg: NexusMessage) {

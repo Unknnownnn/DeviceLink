@@ -1,6 +1,8 @@
 mod agent_tab;
 mod android_tab;
 pub(crate) mod deck_tab;
+#[cfg(windows)]
+mod remote_desktop;
 mod settings;
 mod status_tab;
 mod theme;
@@ -16,6 +18,7 @@ use serde_json::Value;
 use devicelink_core::paths::qr_path;
 use devicelink_core::DeckShortcut;
 
+use crate::server::remote_desktop::DesktopStatus;
 use crate::state::{Command, Hub, StatusSnapshot, UiEvent};
 use theme::*;
 
@@ -221,14 +224,16 @@ pub struct App {
     pub gallery_limit: usize,
     pub gallery_queue: VecDeque<String>,
     pub last_gallery_send: Instant,
-    #[allow(dead_code)]
     pub tray: Option<tray_icon::TrayIcon>,
+    desktop_sharing: bool,
     pub quitting: bool,
     pub start_hidden: bool,
     pub first_frame: bool,
     pub toast: Option<Toast>,
     pub telemetry_active: bool,
     pub device_details: Option<String>,
+    #[cfg(windows)]
+    rdp_controls_open: bool,
 }
 
 impl App {
@@ -331,12 +336,15 @@ impl App {
             gallery_queue: VecDeque::new(),
             last_gallery_send: Instant::now() - Duration::from_secs(2),
             tray,
+            desktop_sharing: false,
             quitting: false,
             start_hidden,
             first_frame: true,
             toast: None,
             telemetry_active: false,
             device_details: None,
+            #[cfg(windows)]
+            rdp_controls_open: false,
         };
         app.logs.push_back("DeviceLink Rust agent ready.".to_string());
         app
@@ -832,6 +840,12 @@ impl App {
                             })
                             .response
                             .on_hover_text(hover_text);
+                        if self.desktop_sharing {
+                            if ui.add(red_button("Stop Sharing")).clicked() {
+                                self.hub.remote_desktop.stop();
+                            }
+                            ui.label(RichText::new("Remote Desktop active").color(RED));
+                        }
                     });
                 });
             });
@@ -877,6 +891,10 @@ impl App {
         }
         if self.show_logs {
             self.show_logs_window(ctx);
+        }
+        #[cfg(windows)]
+        if self.rdp_controls_open {
+            remote_desktop::show_controls(self, ctx);
         }
         if self.show_gallery {
             android_tab::show_gallery(self, ctx);
@@ -1040,21 +1058,50 @@ impl App {
             self.cmd(Command::DownloadGalleryItem(uri));
         }
     }
+
+    fn draw_toast(&self, ctx: &egui::Context) {
+        if let Some(toast) = &self.toast {
+            egui::Area::new(egui::Id::unique("toast"))
+                .anchor(Align2::CENTER_BOTTOM, egui::vec2(0.0, -24.0))
+                .interactable(false)
+                .show(ctx, |ui| {
+                    egui::Frame::new()
+                        .fill(CARD)
+                        .stroke(Stroke::new(1.0, ACCENT))
+                        .corner_radius(egui::CornerRadius::same(10))
+                        .inner_margin(Margin::symmetric(16, 9))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(&toast.message).size(12.0).color(TEXT));
+                        });
+                });
+        }
+    }
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        self.process_events(&ctx);
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Tray actions and sharing changes also need to run while the dashboard is hidden.
+        if self.first_frame {
+            self.first_frame = false;
+            if self.start_hidden {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            }
+        }
+        self.process_events(ctx);
 
         while let Ok(event) = tray_icon::menu::MenuEvent::receiver().try_recv() {
             match event.id.as_ref() {
-                "show" => self.show_window(&ctx),
+                "show" => self.show_window(ctx),
                 "sync" => {
                     self.cmd(Command::RequestSync);
                     self.toast("Sync requested");
                 }
+                "stop-remote-desktop" => {
+                    self.hub.remote_desktop.disable();
+                    self.toast("Remote Desktop is turned off.");
+                }
                 "quit" => {
+                    self.hub.remote_desktop.stop();
                     self.quitting = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -1068,21 +1115,49 @@ impl eframe::App for App {
                 ..
             } = event
             {
-                self.show_window(&ctx);
+                self.show_window(ctx);
             }
         }
 
+        let sharing = matches!(
+            self.hub.remote_desktop.status(),
+            DesktopStatus::Sharing { .. }
+        );
+        if sharing != self.desktop_sharing {
+            if let Some(tray) = &self.tray {
+                tray.set_menu(Some(Box::new(tray_menu())));
+            }
+            self.desktop_sharing = sharing;
+        }
+
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        let hidden = self.start_hidden || !ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        let animating = self.tab == Tab::Status
+            || self.tab == Tab::Agent
+            || self.toast.is_some()
+            || crate::server::agent::is_running();
+        let repaint = if minimized {
+            Duration::from_millis(1000)
+        } else if !hidden && animating {
+            if self.tab == Tab::Agent && !crate::server::agent::is_running() {
+                Duration::from_millis(33)
+            } else {
+                Duration::from_millis(16)
+            }
+        } else if !hidden {
+            Duration::from_millis(150)
+        } else {
+            Duration::from_millis(500)
+        };
+        ctx.request_repaint_after(repaint);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             self.toast("DeviceLink is still running in the tray");
-        }
-
-        if self.first_frame {
-            self.first_frame = false;
-            if self.start_hidden {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            }
         }
 
         if let Some(toast) = &self.toast {
@@ -1112,56 +1187,30 @@ impl eframe::App for App {
             });
 
         self.draw_windows(&ctx);
-
-        if let Some(toast) = &self.toast {
-            egui::Area::new(egui::Id::unique("toast"))
-                .anchor(Align2::CENTER_BOTTOM, egui::vec2(0.0, -24.0))
-                .interactable(false)
-                .show(&ctx, |ui| {
-                    egui::Frame::new()
-                        .fill(CARD)
-                        .stroke(Stroke::new(1.0, ACCENT))
-                        .corner_radius(egui::CornerRadius::same(10))
-                        .inner_margin(Margin::symmetric(16, 9))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new(&toast.message).size(12.0).color(TEXT));
-                        });
-                });
-        }
-
-        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
-        let hidden = self.start_hidden || !ctx.input(|i| i.viewport().focused.unwrap_or(true));
-        let animating = self.tab == Tab::Status
-            || self.tab == Tab::Agent
-            || self.toast.is_some()
-            || crate::server::agent::is_running();
-        let repaint = if minimized {
-            Duration::from_millis(1000)
-        } else if !hidden && animating {
-            if self.tab == Tab::Agent && !crate::server::agent::is_running() {
-                Duration::from_millis(33)
-            } else {
-                Duration::from_millis(16)
-            }
-        } else if !hidden {
-            Duration::from_millis(150)
-        } else {
-            Duration::from_millis(500)
-        };
-        ctx.request_repaint_after(repaint);
+        self.draw_toast(&ctx);
     }
 }
 
-fn create_tray() -> Option<tray_icon::TrayIcon> {
+fn tray_menu() -> tray_icon::menu::Menu {
     use tray_icon::menu::{Menu, MenuItem};
     let menu = Menu::new();
     let show = MenuItem::with_id("show", "Show Dashboard", true, None);
     let sync = MenuItem::with_id("sync", "Sync with Phone", true, None);
+    let disable = MenuItem::with_id(
+        "stop-remote-desktop",
+        "Turn Off Remote Desktop",
+        true,
+        None,
+    );
     let quit = MenuItem::with_id("quit", "Quit DeviceLink", true, None);
     let _ = menu.append(&show);
     let _ = menu.append(&sync);
+    let _ = menu.append(&disable);
     let _ = menu.append(&quit);
+    menu
+}
 
+fn create_tray() -> Option<tray_icon::TrayIcon> {
     let icon = image::load_from_memory(include_bytes!("../../assets/icon.png"))
         .ok()
         .and_then(|image| {
@@ -1176,7 +1225,7 @@ fn create_tray() -> Option<tray_icon::TrayIcon> {
         })?;
 
     tray_icon::TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
+        .with_menu(Box::new(tray_menu()))
         .with_tooltip("DeviceLink")
         .with_icon(icon)
         .build()

@@ -10,9 +10,12 @@ use parking_lot::Mutex;
 use serde_json::Value;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
+use devicelink_core::paths::data_dir;
+use devicelink_core::peers::PeerStore;
 use devicelink_core::{Identity, NexusMessage, Settings};
 
 use crate::server::files::RecvTransfer;
+use crate::server::remote_desktop::RemoteDesktop;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StatusSnapshot {
@@ -127,6 +130,7 @@ pub struct Hub {
     pub udp: Mutex<Option<UdpLink>>,
     pub firebase: Mutex<Option<UnboundedSender<Vec<u8>>>>,
     pub status: Mutex<StatusSnapshot>,
+    pub remote_desktop: RemoteDesktop,
     pub connected_name: Mutex<String>,
     pub transfers: Mutex<HashMap<String, RecvTransfer>>,
     pub pending_consents: Mutex<HashMap<String, PendingConsent>>,
@@ -158,6 +162,9 @@ impl Hub {
             udp: Mutex::new(None),
             firebase: Mutex::new(None),
             status: Mutex::new(StatusSnapshot::default()),
+            remote_desktop: RemoteDesktop::new(PeerStore::load_from(
+                data_dir().join("remote-desktop-peers.json"),
+            )),
             connected_name: Mutex::new("Android Device".to_string()),
             transfers: Mutex::new(HashMap::new()),
             pending_consents: Mutex::new(HashMap::new()),
@@ -190,7 +197,11 @@ impl Hub {
     }
 
     pub fn remove_peer(&self, id: u64) {
-        self.peers.lock().retain(|p| p.id != id);
+        {
+            let mut peers = self.peers.lock();
+            peers.retain(|p| p.id != id);
+            self.remote_desktop.disconnect(id, peers.is_empty());
+        }
         self.log_subscribers.lock().remove(&id);
         self.refresh_status();
     }

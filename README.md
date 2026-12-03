@@ -14,6 +14,7 @@ DeviceLink is a self-hosted, end-to-end encrypted bridge between a Windows PC an
   - [Windows Agent](#windows-agent)
   - [Android App](#android-app)
 - [Pairing](#pairing)
+- [Remote Desktop](#remote-desktop)
 - [AI Agent](#ai-agent)
 - [Configuration](#configuration)
 - [Building the Windows Executable](#building-the-windows-executable)
@@ -25,6 +26,7 @@ DeviceLink is a self-hosted, end-to-end encrypted bridge between a Windows PC an
 - **Bidirectional clipboard sync** - Copy on one device, paste on the other. Windows detection uses a native Win32 event hook (`AddClipboardFormatListener`) for zero idle CPU cost.
 - **Direct file sharing** - Send files directly from the Windows dashboard or Android app. The transfer runs over direct, secure local channels (WebSocket or UDP) with real-time progress bars.
 - **Mobile deck shortcuts** - Define custom shortcut buttons on the Android app that trigger actions on the PC.
+- **Remote Desktop** - View and control a Windows monitor from the Android app over a direct LAN connection.
 - **AI agent** - Send natural-language commands from the phone. The agent can search for and launch applications, open URLs, and interact with the PC without requiring every action to be pre-approved.
 - **AI-Powered Mobile Control** - The AI agent is equipped with a remote device control tool to launch apps, toggle the basic settings, and adjust ring/media volume on the connected Android phone.
 - **System tray integration** - The Windows agent runs minimised to the tray with no persistent console window.
@@ -147,6 +149,22 @@ Open `android_app/` in Android Studio, build the project, and install the APK on
 3. Point the camera at the QR code displayed on the PC.
 
 The Android device is now registered as a trusted peer. Future connections on the same local network are made automatically. When local connection is not possible, the connection can be made via UDP Hole punching or cloud relay (limited functionality).
+
+---
+
+## Remote Desktop
+
+1. Connect your paired Android device to the PC over LAN using DeviceLink.
+2. In the Windows dashboard's **Status** tab, click **Enable Remote Desktop**. If your phone needs a code, open **RDP Controls** and click **Generate Code**. The four-digit code expires after five minutes or five incorrect attempts. Use **Cancel Code** to invalidate it early.
+3. In the Android connection screen, open **Remote Desktop** and choose a monitor if the PC has more than one. On a trusted phone, tap **Connect without a code**. Otherwise, enter the code and tap **Connect**.
+
+**RDP Controls** shows the active device and lets you stop sharing or **Trust this phone**. Trust persists, so a trusted phone can reconnect without generating a code whenever Remote Desktop is enabled. To require a code for new sessions even from trusted phones until DeviceLink restarts, check **Require a code for trusted devices** under **Settings** in RDP Controls. To revoke a phone's trust, choose **Remove access** under **Trusted devices**.
+
+Tap to click, press and hold to right-click, and drag to move or select items. Use two fingers to zoom and pan; the zoom controls can also enlarge the image, and the percentage resets it. Use the fullscreen button for the largest possible view. Scrolling and text input are available in the toolbar, which hides automatically after a few seconds; tap **Controls** to bring it back. The monitor can be changed during the session. Leaving the Android viewer or disconnecting the phone stops frame capture and releases any held mouse button on Windows. You can also tap **Stop** on Android or click **Stop Sharing** on Windows.
+
+Remote Desktop is off each time DeviceLink starts. **Disable Remote Desktop** in the dashboard or **Turn Off Remote Desktop** in the tray ends any active session, releases a held mouse button, and blocks new sessions. Enabling Remote Desktop makes RDP Controls available. Capture and remote input require an active session.
+
+Remote Desktop captures the selected monitor of an unlocked Windows desktop as JPEG frames. The frames and control commands travel over DeviceLink's direct LAN WebSocket, encrypted with ChaCha20-Poly1305. Windows applies mouse and keyboard commands using its `SendInput` API. Compatibility with games and anti-cheat software varies; synthetic input can be detected or blocked, so avoid using Remote Desktop with competitive or anti-cheat-protected games. UDP and cloud relay connections do not carry desktop frames or input.
 
 ---
 

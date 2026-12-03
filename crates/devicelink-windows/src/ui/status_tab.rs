@@ -195,6 +195,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if ui.add(primary_button("Show System Logs")).clicked() {
             app.show_logs = true;
         }
+        #[cfg(windows)]
+        super::remote_desktop::show_actions(app, ui);
+
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui.add(ghost_button("Refresh QR")).clicked() {
                 app.cmd(Command::RefreshQr);

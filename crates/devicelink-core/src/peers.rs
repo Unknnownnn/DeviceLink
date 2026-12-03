@@ -1,7 +1,9 @@
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::paths::peers_path;
 
@@ -53,12 +55,29 @@ impl PeerStore {
     }
 
     pub fn save(&self) {
+        let _ = self.write_records(&self.peers);
+    }
+
+    pub fn replace(&mut self, peers: Vec<PeerRecord>) -> io::Result<()> {
+        self.write_records(&peers)?;
+        self.peers = peers;
+        Ok(())
+    }
+
+    fn write_records(&self, peers: &[PeerRecord]) -> io::Result<()> {
         if let Some(parent) = self.path.parent() {
-            let _ = fs::create_dir_all(parent);
+            fs::create_dir_all(parent)?;
         }
-        if let Ok(json) = serde_json::to_string_pretty(&self.peers) {
-            let _ = fs::write(&self.path, json);
+        let json = serde_json::to_vec_pretty(peers).map_err(io::Error::other)?;
+        let temp = self.path.with_extension(format!("{}.tmp", Uuid::new_v4()));
+        let mut file = fs::File::create_new(&temp)?;
+        let written = file.write_all(&json).and_then(|()| file.sync_all());
+        drop(file);
+        let saved = written.and_then(|()| fs::rename(&temp, &self.path));
+        if saved.is_err() {
+            let _ = fs::remove_file(&temp);
         }
+        saved
     }
 
     pub fn path(&self) -> &Path {
